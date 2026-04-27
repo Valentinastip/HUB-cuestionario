@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>HUB Global ABECEB | Autodiagnóstico Perfil Corporativo</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Firebase SDKs -->
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-app.js";
+        import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-auth.js";
+        import { getFirestore, doc, setDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/11.6.1/firebase-firestore.js";
+
+        // Credenciales del Proyecto hub-negocios
+        const firebaseConfig = {
+            apiKey: "AIzaSyDNc7rrZu01foMYXQUVMZwh4PlqeG1M0ig",
+            authDomain: "hub-negocios.firebaseapp.com",
+            projectId: "hub-negocios",
+            storageBucket: "hub-negocios.firebasestorage.app",
+            messagingSenderId: "214773933765",
+            appId: "1:214773933765:web:eaf0d4c0d4a163395ff2ac",
+            measurementId: "G-D2BFRECSYN"
+        };
+
+        const app = initializeApp(firebaseConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+        const appId = 'hub-abeceb-2026';
+
+        // Sistema de notificaciones visuales
+        const notify = (msg, type = 'info') => {
+            const toast = document.getElementById('toast');
+            if(!toast) return;
+            toast.innerText = msg;
+            toast.className = `fixed bottom-4 right-4 p-4 rounded-xl text-white font-bold z-50 shadow-2xl transition-all ${type === 'error' ? 'bg-red-600' : 'bg-green-600'}`;
+            toast.style.display = 'block';
+            setTimeout(() => toast.style.display = 'none', 5000);
+        };
+
+        // Función para guardar respuesta con DETALLE de cada pregunta
+        window.saveCEOResponse = async (data) => {
+            try {
+                if (!auth.currentUser) await signInAnonymously(auth);
+                const collectionPath = collection(db, 'artifacts', appId, 'public', 'data', 'respuestas_ceos');
+                
+                // Normalizar ID del documento
+                const cleanName = data.nombre.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, '_');
+                const docId = `${cleanName}_${Date.now()}`;
+                
+                await setDoc(doc(collectionPath, docId), {
+                    nombre_participante: data.nombre,
+                    puntaje_tecnologia: data.puntosT,
+                    puntaje_geoeconomia: data.puntosI,
+                    perfil_resultado: data.perfil,
+                    respuestas_detalladas: data.respuestas_detalladas, // Aquí se guarda el texto de las 15 opciones
+                    fecha_registro: new Date().toISOString()
+                });
+                
+                notify("¡Diagnóstico guardado correctamente!", "success");
+                return true;
+            } catch (e) {
+                console.error("Error Firebase:", e);
+                notify("Error al conectar con la base de datos.", "error");
+                return false;
+            }
+        };
+
+        // Stream de datos para el Moderador
+        window.subscribeToChanges = async (callback) => {
+            if (!auth.currentUser) await signInAnonymously(auth);
+            const collectionRef = collection(db, 'artifacts', appId, 'public', 'data', 'respuestas_ceos');
+            return onSnapshot(collectionRef, (snapshot) => {
+                const results = [];
+                snapshot.forEach(doc => results.push(doc.data()));
+                callback(results);
+            });
+        };
+    </script>
+
+    <style>
+        @font-face { font-family: 'Segoe UI Black'; src: local('Segoe UI Black'), local('Arial Black'); }
+        :root { 
+            --primary-dark: #293945; --primary-teal: #3E7578; 
+            --primary-aqua: #6DB4AF; --primary-lime: #95C11F; --sec-red: #B82C2F; 
+        }
+        body { font-family: 'Calibri', 'Segoe UI', sans-serif; background-color: #f1f5f9; color: var(--primary-dark); scroll-behavior: smooth; overflow-x: hidden; }
+        .titulo-black { font-family: 'Segoe UI Black', sans-serif; text-transform: uppercase; }
+        
+        .accordion-content { display: none; overflow: hidden; }
+        .accordion-item.active .accordion-content { display: block; }
+        .accordion-header { cursor: pointer; border-left: 6px solid var(--primary-lime); background-color: white; transition: background 0.2s; }
+        
+        .btn-option { text-align: left; padding: 12px 14px; border: 1.5px solid #e2e8f0; border-radius: 10px; background-color: white; width: 100%; margin-bottom: 6px; font-size: 11pt; transition: 0.2s; }
+        .btn-option.selected { background-color: var(--primary-lime) !important; color: white !important; border-color: var(--primary-dark) !important; font-weight: bold; transform: scale(1.01); }
+        
+        .matrix-container { position: relative; width: 100%; max-width: 400px; aspect-ratio: 1 / 1; background: white; border: 3px solid var(--primary-dark); margin: 0 auto; box-shadow: 0 12px 30px rgba(0,0,0,0.1); }
+        .axis-line { position: absolute; background: var(--primary-dark); }
+        .axis-x { top: 50%; left: 0; width: 100%; height: 2px; }
+        .axis-y { left: 50%; top: 0; height: 100%; width: 2px; }
+        .dot { width: 14px; height: 14px; background-color: var(--primary-aqua); border: 2px solid white; border-radius: 50%; position: absolute; transform: translate(-50%, -50%); z-index: 10; transition: 0.8s; }
+        .dot-main { background-color: var(--sec-red); width: 24px; height: 24px; border-width: 4px; z-index: 20; box-shadow: 0 0 10px rgba(0,0,0,0.2); }
+        
+        .label-axis { position: absolute; font-weight: bold; font-size: 9pt; color: var(--primary-teal); text-transform: uppercase; text-align: center; width: 220px; }
+        .label-tech { left: -110px; top: 50%; transform: translateY(-50%) rotate(-90deg); }
+        .label-geo { bottom: -40px; left: 50%; transform: translateX(-50%); }
+        .quadrant-label { position: absolute; font-family: 'Segoe UI Black'; font-size: 7.5pt; text-transform: uppercase; width: 35%; text-align: center; opacity: 0.5; pointer-events: none; }
+    </style>
+</head>
+<body class="py-6 px-4 md:py-10">
+
+    <div id="toast" style="display:none;"></div>
+
+    <header class="max-w-3xl mx-auto mb-8 text-center bg-white p-6 rounded-3xl shadow-sm border-b-4 border-[#95C11F]">
+        <div class="titulo-black text-3xl text-[#293945]">ABECEB <span class="text-[#95C11F]">●</span></div>
+        <div class="titulo-black text-sm text-[#3E7578] mt-1 tracking-widest">HUB GLOBAL 2026</div>
+    </header>
+
+    <main class="max-w-3xl mx-auto">
+        
+        <!-- PANTALLA 1: ACCESO -->
+        <div id="screen-login" class="bg-white p-8 rounded-3xl shadow-xl text-center">
+            <h1 class="titulo-black text-2xl mb-4 text-[#293945]">Autodiagnóstico Perfil Corporativo</h1>
+            <p class="mb-8 text-slate-500 text-sm">Bienvenido. Identifíquese para registrar su posicionamiento estratégico.</p>
+            <div class="text-left mb-8">
+                <label class="block font-bold mb-2 text-[#3E7578] text-xs uppercase tracking-wider px-2">Seleccione su nombre:</label>
+                <select id="ceo-name" class="w-full p-4 border-2 border-[#6DB4AF] rounded-2xl text-lg bg-white appearance-none">
+                    <option value="">-- Buscar en la lista --</option>
+                    <option value="Silvana Bergonzi">Silvana Bergonzi (Arredo)</option>
+                    <option value="Matías Martin">Matías Martin (BASF)</option>
+                    <option value="Gabriela Aguilar">Gabriela Aguilar (Club del petróleo)</option>
+                    <option value="Laura Ge">Laura Ge (Farmacity, Santander y Grupo Murchison)</option>
+                    <option value="Daniel Crapis">Daniel Crapis (Ferring)</option>
+                    <option value="Diego Pistone">Diego Pistone (GRUPO SAVENCIA)</option>
+                    <option value="Ivana Thornton">Ivana Thornton (Mercer)</option>
+                    <option value="Pablo Feresini">Pablo Feresini (ROTOPLAS)</option>
+                    <option value="Marcela Romero">Marcela Romero (Schneider Electric)</option>
+                    <option value="Cristina Bomchil">Cristina Bomchil (VALUAR)</option>
+                    <option value="Javier Martinez Alvarez">Javier Martinez Alvarez (Techint)</option>
+                    <option value="Francisco Cerviño">Francisco Cerviño (BANCO COMAFI)</option>
+                    <option value="Verónica Cheja">Verónica Cheja (URBAN)</option>
+                    <option value="Juan GARIBALDI">Juan GARIBALDI (Danone)</option>
+                    <option value="Pablo Knopoff">Pablo Knopoff (ISONOMIA)</option>
+                    <option value="Anna Cohen">Anna Cohen (Grupo Cohen)</option>
+                    <option value="Dolores Brizuela">Dolores Brizuela (Dow)</option>
+                    <option value="Javier Goñi">Javier Goñi (Akapol)</option>
+                    <option value="Alejandro Van Thillo">Alejandro Van Thillo (Grupo Murchison)</option>
+                    <option value="Christian Viand">Christian Viand (CRITERIA)</option>
+                    <option value="Florencia Tsuji">Florencia Tsuji (Verisure)</option>
+                </select>
+            </div>
+            <button onclick="startSurvey()" class="w-full bg-[#293945] text-white py-4 rounded-2xl font-bold titulo-black hover:bg-[#3E7578] transition shadow-lg mb-4">Ingresar</button>
+            <div class="mt-8 pt-4 border-t border-slate-100">
+                <button onclick="showModerator()" class="text-xs font-bold text-slate-300 hover:text-[#3E7578] uppercase">Acceso Moderador</button>
+            </div>
+        </div>
+
+        <!-- PANTALLA 2: CUESTIONARIO -->
+        <div id="screen-survey" class="hidden space-y-4">
+            <div class="text-center mb-6">
+                <h2 id="ceo-welcome" class="titulo-black text-[#3E7578] text-lg"></h2>
+                <p class="text-xs text-slate-400">Complete los 5 bloques estratégicos</p>
+            </div>
+            <div id="accordion-container"></div>
+        </div>
+
+        <!-- PANTALLA 3: RESULTADOS INDIVIDUALES -->
+        <div id="screen-results" class="hidden">
+            <div class="bg-white p-6 md:p-10 rounded-3xl shadow-xl border-t-8 border-[#293945]">
+                <h2 class="titulo-black text-2xl text-center mb-10">Tu Posicionamiento</h2>
+                <div class="flex flex-col lg:flex-row items-center justify-center gap-10">
+                    <div class="relative w-full max-w-[320px] md:max-w-[400px]">
+                        <div class="matrix-container">
+                            <div class="axis-line axis-x"></div><div class="axis-line axis-y"></div>
+                            <div class="quadrant-label text-[#6C2771]" style="top:12%; left:8%;">Eficiente</div>
+                            <div class="quadrant-label text-[#95C11F]" style="top:12%; right:8%;">Estratégica</div>
+                            <div class="quadrant-label text-[#B82C2F]" style="bottom:12%; left:8%;">Adaptativa</div>
+                            <div class="quadrant-label text-[#F7931D]" style="bottom:12%; right:8%;">Integrada</div>
+                            <div id="ind-dot" class="dot dot-main" style="left:50%; top:50%;"></div>
+                            <div class="label-axis label-tech">Transformación Tecnológica</div>
+                        </div>
+                        <div class="label-axis label-geo">Integración Geoeconómica</div>
+                    </div>
+                    <div class="w-full max-w-md">
+                        <div class="p-8 border-l-8 border-[#95C11F] bg-slate-50 rounded-r-3xl shadow-sm text-center lg:text-left">
+                            <h3 id="res-perfil" class="titulo-black text-xl mb-4 text-[#293945]"></h3>
+                            <p id="res-desc" class="text-slate-700 leading-relaxed text-sm md:text-base"></p>
+                        </div>
+                        <button onclick="location.reload()" class="w-full mt-10 py-3 text-xs font-bold text-slate-300 uppercase tracking-widest hover:text-[#3E7578] transition">Finalizar sesión</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PANTALLA 4: MODERADOR -->
+        <div id="screen-mod" class="hidden">
+            <div class="bg-white p-6 md:p-10 rounded-3xl shadow-2xl border-t-8 border-[#3E7578]">
+                <div class="flex justify-between items-center mb-10">
+                    <h2 class="titulo-black text-2xl text-[#293945]">Mapa Grupal</h2>
+                    <div class="bg-[#95C11F] text-white px-5 py-1 rounded-full text-xs font-bold uppercase shadow-sm"><span id="mod-count">0</span> CEOs</div>
+                </div>
+                <div class="flex flex-col items-center">
+                    <div class="relative w-full max-w-[400px]">
+                        <div class="matrix-container" id="mod-matrix-box">
+                            <div class="axis-line axis-x"></div><div class="axis-line axis-y"></div>
+                            <div class="quadrant-label text-[#6C2771]" style="top:12%; left:8%;">Eficiente</div>
+                            <div class="quadrant-label text-[#95C11F]" style="top:12%; right:8%;">Estratégica</div>
+                            <div class="quadrant-label text-[#B82C2F]" style="bottom:12%; left:8%;">Adaptativa</div>
+                            <div class="quadrant-label text-[#F7931D]" style="bottom:12%; right:8%;">Integrada</div>
+                            <div id="mod-dots"></div>
+                            <div class="label-axis label-tech">Transformación Tecnológica</div>
+                        </div>
+                        <div class="label-axis label-geo">Integración Geoeconómica</div>
+                    </div>
+                </div>
+                <button onclick="location.reload()" class="w-full mt-14 bg-slate-50 text-slate-400 py-4 rounded-2xl font-bold">Cerrar Panel</button>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        const surveyData = {
+            maxT: 47, maxI: 52, midT: 23, midI: 26,
+            blocks: [
+                { title: "BLOQUE 1: Geografía Estratégica", questions: [
+                    { q: "1. ¿A qué mercados orienta su oferta actual?", t: [0,0,0,0], i: [0,1,3,4], opts: ["A. Solo Mercado interno", "B. Mercado interno + Países limítrofes", "C. América Latina (LATAM)", "D. Mercado global (Mundo)"]},
+                    { q: "2. Ante la fragmentación comercial, su empresa actúa como:", t: [0,2,1,2], i: [0,1,2,4], opts: ["A. Reactivo: Ajustamos por barreras.", "B. Eficiente: Tecnología para reducir costos.", "C. Expansivo: Escalar volumen.", "D. Integrado: Cadenas globales de valor."]}
+                ]},
+                { title: "BLOQUE 2: Seguridad de Suministro", questions: [
+                    { q: "3. ¿Cómo define su estrategia de suministro?", t: [0,1,1,2], i: [0,1,3,4], opts: ["A. Localizada: Priorizamos cercanía.", "B. Eficiente: Just-in-time y sourcing global.", "C. Diversificada: Múltiples orígenes.", "D. Resiliente: Friendshoring y buffers."]},
+                    { q: "4. ¿Su infraestructura core condiciona su libertad?", t: [0,1,2,2], i: [0,1,2,4], opts: ["Alta dependencia local", "Dependencia concentrada", "Adaptación parcial", "Flexibilidad estratégica"]}
+                ]},
+                { title: "BLOQUE 3: Plataforma Tecnológica", questions: [
+                    { q: "5. Estructura organizacional:", t: [0,2,3,4], i: [0,0,2,2], opts: ["A. Jerárquica tradicional.", "B. Ágil interna, pero cerrada.", "C. Integrada con ecosistema.", "D. Orquestada: humano-IA."]},
+                    { q: "6. Gestión de Capital Cognitivo:", t: [0,2,2,4], i: [0,0,2,3], opts: ["A. Bajo demanda (Local).", "B. Por eficiencia (Optimización).", "C. Regionalmente (LATAM).", "D. Activo crítico: Cerebros globales."]},
+                    { q: "7. Situación actual en automatización:", t: [0,2,3,4], i: [0,1,1,2], opts: ["A. Procesos manuales.", "B. BAU parcial.", "C. Automatización profunda.", "D. En rediseño total humano-máquina."]},
+                    { q: "8. Rol de la Inteligencia Artificial:", t: [1,3,3,4], i: [0,1,2,3], opts: ["A. Exploratorio puntual.", "B. Operativo (Eficiencia).", "C. Comercial y relacional.", "D. Estratégico (Valor)."]}
+                ]},
+                { title: "BLOQUE 4: Acceso Regulatorio", questions: [
+                    { q: "9. Percepción de nuevas regulaciones globales:", t: [0,1,2,3], i: [0,2,3,4], opts: ["A. Costo administrativo.", "B. Estándar técnico interno.", "C. Necesidad (Ticket entrada).", "D. Oportunidad competitiva."]},
+                    { q: "10. Grado de avance estrategia ESG:", t: [0,1,2,3], i: [0,2,3,4], opts: ["A. Sin estrategia definida.", "B. Objetivos básicos.", "C. Ejecución parcial eficiente.", "D. Consolidada y auditada."]},
+                    { q: "11. Trazabilidad de datos y procesos:", t: [0,2,2,4], i: [0,1,3,4], opts: ["A. Básica o manual.", "B. Digitalizada interna.", "C. Compatible internacional.", "D. Total en tiempo real."]},
+                    { q: "12. Capacidad ante fragmentación regulatoria:", t: [0,1,1,3], i: [0,2,3,4], opts: ["A. Rigidez legal.", "B. Adaptación reactiva.", "C. Multilocalismo.", "D. Agilidad estratégica."]}
+                ]},
+                { title: "BLOQUE 5: Apuesta a Largo Plazo", questions: [
+                    { q: "13. Apertura a nuevos modelos de negocio:", t: [0,2,3,4], i: [0,1,2,3], opts: ["A. Continuidad del core.", "B. Optimización del core.", "C. Expansión adyacente.", "D. Diversificación estratégica."]},
+                    { q: "14. Esfuerzo ventaja competitiva 2030:", t: [0,2,3,4], i: [0,1,2,4], opts: ["A. Menos del 5%.", "B. 5% - 15%.", "C. 15% - 30%.", "D. Más del 30%."]},
+                    { q: "15. Reconfiguración laboral hacia 2030:", t: [0,2,3,4], i: [0,1,2,3], opts: ["A. Continuidad.", "B. Adaptación incremental.", "C. Reconversión.", "D. Rediseño estratégico."]}
+                ]}
+            ]
+        };
+
+        let currentAnswers = Array(15).fill(-1);
+        let selectedName = "";
+
+        function startSurvey() {
+            const val = document.getElementById('ceo-name').value;
+            if (!val) return alert("Seleccione su nombre");
+            selectedName = val;
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-survey').classList.remove('hidden');
+            document.getElementById('ceo-welcome').innerText = "CEO: " + selectedName;
+            renderSurvey();
+        }
+
+        function renderSurvey() {
+            const container = document.getElementById('accordion-container');
+            let qCounter = 0;
+            surveyData.blocks.forEach((block, bIdx) => {
+                const item = document.createElement('div');
+                item.className = `accordion-item mb-3 bg-white rounded-2xl shadow-sm ${bIdx === 0 ? 'active' : ''}`;
+                let qHtml = "";
+                block.questions.forEach(qObj => {
+                    const qId = qCounter++;
+                    qHtml += `<div class="mb-10">
+                        <p class="pregunta-texto mb-3 px-2">${qObj.q}</p>
+                        <div class="space-y-2">
+                            ${qObj.opts.map((opt, oIdx) => `<button class="btn-option" data-q="${qId}" onclick="pick(this, ${qId}, ${oIdx})">${opt}</button>`).join('')}
+                        </div>
+                    </div>`;
+                });
+                item.innerHTML = `<div class="accordion-header p-5 flex justify-between items-center rounded-2xl" onclick="toggleAccordion(this)">
+                    <h3 class="titulo-black titulo-bloque text-[#3E7578]">${block.title}</h3>
+                    <span class="text-[#95C11F]">▼</span>
+                </div>
+                <div class="accordion-content p-6 border-t">${qHtml}</div>`;
+                container.appendChild(item);
+            });
+        }
+
+        function toggleAccordion(header) {
+            document.querySelectorAll('.accordion-item').forEach(el => el.classList.remove('active'));
+            header.parentElement.classList.add('active');
+        }
+
+        function pick(btn, qId, oIdx) {
+            document.querySelectorAll(`[data-q="${qId}"]`).forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            currentAnswers[qId] = oIdx;
+            if (!currentAnswers.includes(-1)) processResults();
+        }
+
+        async function processResults() {
+            let t = 0, i = 0, counter = 0;
+            const det = {};
+            
+            surveyData.blocks.forEach(b => {
+                b.questions.forEach(qObj => {
+                    const ansIdx = currentAnswers[counter];
+                    const label = `Pregunta_${(counter + 1).toString().padStart(2, '0')}`;
+                    det[label] = qObj.opts[ansIdx]; // GUARDAR TEXTO EXACTO
+                    t += qObj.t[ansIdx];
+                    i += qObj.i[ansIdx];
+                    counter++;
+                });
+            });
+
+            const perf = t > surveyData.midT ? (i > surveyData.midI ? "Estratégica" : "Eficiente") : (i > surveyData.midI ? "Integrada" : "Adaptativa");
+
+            // ENVÍO A FIREBASE
+            await window.saveCEOResponse({ 
+                nombre: selectedName, 
+                puntosT: t, 
+                puntosI: i, 
+                perfil: perf,
+                respuestas_detalladas: det 
+            });
+
+            document.getElementById('screen-survey').classList.add('hidden');
+            document.getElementById('screen-results').classList.remove('hidden');
+
+            const dot = document.getElementById('ind-dot');
+            dot.style.left = `${(i / surveyData.maxI) * 100}%`;
+            dot.style.top = `${100 - (t / surveyData.maxT) * 100}%`;
+
+            document.getElementById('res-perfil').innerText = "Perfil: Empresa " + perf;
+            document.getElementById('res-desc').innerText = {
+                "Estratégica": "Usted lidera el cuadrante de Agilidad Corporativa. Combina una adopción tecnológica de vanguardia con una sólida inserción en cadenas globales.",
+                "Eficiente": "Posee procesos internos de alta tecnología y automatización, pero su vulnerabilidad reside en la concentración geoeconómica.",
+                "Integrada": "Cuenta con una excelente red de contactos y cumplimiento de estándares globales, pero sufre de un rezago tecnológico.",
+                "Adaptativa": "Se encuentra en un perfil de riesgo en el escenario 2026. Requiere una reconfiguración urgente priorizando la reconversión de capacidades."
+            }[perf];
+        }
+
+        function showModerator() {
+            document.getElementById('screen-login').classList.add('hidden');
+            document.getElementById('screen-mod').classList.remove('hidden');
+            window.subscribeToChanges((data) => {
+                const container = document.getElementById('mod-dots');
+                container.innerHTML = "";
+                document.getElementById('mod-count').innerText = data.length;
+                data.forEach(res => {
+                    const d = document.createElement('div');
+                    d.className = "dot";
+                    d.style.left = `${(res.puntaje_geoeconomia / surveyData.maxI) * 100}%`;
+                    d.style.top = `${100 - (res.puntaje_tecnologia / surveyData.maxT) * 100}%`;
+                    d.title = res.nombre_participante;
+                    container.appendChild(d);
+                });
+            });
+        }
+    </script>
+</body>
+</html>
